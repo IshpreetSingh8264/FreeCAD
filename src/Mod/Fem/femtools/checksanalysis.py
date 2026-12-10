@@ -118,9 +118,21 @@ def check_member_for_solver_calculix(analysis, solver, mesh, member):
             if "PoissonRatio" not in mat_map:
                 # PoissonRatio is allowed to be 0.0 (in ccx), but it should be set anyway.
                 message += "No PoissonRatio defined for at least one material.\n"
-        if solver.AnalysisType == "frequency" or member.cons_selfweight:
-            if "Density" not in mat_map:
-                message += "No Density defined for at least one material.\n"
+        # Density is needed wherever the solver builds a mass matrix: modal
+        # analyses, gravity, centrifugal loads, and transient thermomechanical
+        # analyses. Missing it here surfaced later as KeyError: 'Density' while
+        # writing the .inp file.
+        needs_density = (
+            solver.AnalysisType == "frequency"
+            or member.cons_selfweight
+            or member.cons_centrif
+            or (
+                solver.AnalysisType == "thermomech"
+                and not solver.ThermoMechSteadyState
+            )
+        )
+        if needs_density and "Density" not in mat_map:
+            message += "No Density defined for at least one material.\n"
         if solver.AnalysisType == "thermomech":
             if "ThermalConductivity" in mat_map:
                 if not Units.Quantity(mat_map["ThermalConductivity"]).Value:
